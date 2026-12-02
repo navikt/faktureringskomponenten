@@ -3,6 +3,7 @@ package no.nav.faktureringskomponenten.controller
 import com.nimbusds.jose.JOSEObjectType
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -11,6 +12,8 @@ import net.javacrumbs.shedlock.core.LockProvider
 import no.nav.faktureringskomponenten.controller.dto.*
 import no.nav.faktureringskomponenten.domain.models.Fakturaserie
 import no.nav.faktureringskomponenten.domain.models.FakturaserieIntervall
+import no.nav.faktureringskomponenten.domain.models.FakturaserieStatus
+import no.nav.faktureringskomponenten.domain.models.FakturaserieTestFactory
 import no.nav.faktureringskomponenten.domain.models.FakturaStatus
 import no.nav.faktureringskomponenten.domain.models.Innbetalingstype
 import no.nav.faktureringskomponenten.domain.models.forTest
@@ -473,6 +476,130 @@ class AdminControllerIT(
         putEndreBestillingsdatoRequest("finnes-ikke", LocalDate.now().plusDays(3))
             .expectStatus().isNotFound
     }
+
+    @Test
+    fun `kansellerFakturaserieUtenKreditering avbryter planlagte fakturaer uten å kreditere bestilte`() {
+        val fakturaserie = lagreAktivFakturaserie {
+            faktura { status = FakturaStatus.BESTILT; datoBestilt = LocalDate.now().minusMonths(1) }
+            faktura { status = FakturaStatus.OPPRETTET; datoBestilt = LocalDate.now().plusDays(1) }
+            faktura { status = FakturaStatus.OPPRETTET; datoBestilt = LocalDate.now().plusMonths(3) }
+        }
+        val (bestilt, planlagt1, planlagt2) = fakturaserie.faktura.map { it.referanseNr }
+
+        val respons = postKansellerUtenKrediteringRequest(fakturaserie.referanse, "Avventer klageinstans")
+            .expectStatus().isOk
+            .expectBody<KansellerUtenKrediteringResponse>()
+            .returnResult().responseBody!!
+
+        respons.forrigeStatus shouldBe FakturaserieStatus.UNDER_BESTILLING
+        respons.status shouldBe FakturaserieStatus.KANSELLERT
+        respons.avbrutteFakturaReferanser shouldContainExactlyInAnyOrder listOf(planlagt1, planlagt2)
+        fakturaserieRepositoryForTesting.findByReferanseEagerly(fakturaserie.referanse)!!.run {
+            status shouldBe FakturaserieStatus.KANSELLERT
+            kansellertBegrunnelse shouldBe "Avventer klageinstans"
+            erstattetMed shouldBe null
+            endretAv shouldBe NAV_IDENT
+        }
+        fakturaRepository.findByReferanseNr(bestilt)!!.status shouldBe FakturaStatus.BESTILT
+        fakturaRepository.findByReferanseNr(planlagt1)!!.status shouldBe FakturaStatus.AVBRUTT
+        fakturaRepository.findByReferanseNr(planlagt2)!!.status shouldBe FakturaStatus.AVBRUTT
+        fakturaserieRepository.findAll().size shouldBe 1
+    }
+
+    @Test
+    fun `kansellerFakturaserieUtenKreditering krever begrunnelse`() {
+        val fakturaserie = lagreAktivFakturaserie {
+            faktura { datoBestilt = LocalDate.now().plusDays(1) }
+        }
+
+        postKansellerUtenKrediteringRequest(fakturaserie.referanse, " ")
+            .expectStatus().isBadRequest
+
+        fakturaserieRepository.findByReferanse(fakturaserie.referanse)!!.status shouldBe FakturaserieStatus.UNDER_BESTILLING
+    }
+
+    @Test
+    fun `kansellerFakturaserieUtenKreditering gir 404 når fakturaserien ikke finnes`() {
+        postKansellerUtenKrediteringRequest("finnes-ikke", "Begrunnelse")
+            .expectStatus().isNotFound
+    }
+
+    @Test
+    fun `kansellerFakturaserieUtenKreditering avviser inaktiv fakturaserie`() {
+        val fakturaserie = lagreAktivFakturaserie {
+            status = FakturaserieStatus.ERSTATTET
+            faktura { datoBestilt = LocalDate.now().plusDays(1) }
+        }
+
+        postKansellerUtenKrediteringOgForventAvvisning(fakturaserie, "ERSTATTET")
+    }
+
+    @Test
+    fun `kansellerFakturaserieUtenKreditering avviser årsavregning`() {
+        val fakturaserie = lagreAktivFakturaserie {
+            fakturaGjelderInnbetalingstype = Innbetalingstype.AARSAVREGNING
+            faktura { datoBestilt = LocalDate.now().plusDays(1) }
+        }
+
+        postKansellerUtenKrediteringOgForventAvvisning(fakturaserie, "AARSAVREGNING")
+    }
+
+    @Test
+    fun `kansellerFakturaserieUtenKreditering avviser fakturaserie med kreditnota`() {
+        val fakturaserie = lagreAktivFakturaserie {
+            faktura { status = FakturaStatus.BESTILT; erKreditnota = true }
+            faktura { datoBestilt = LocalDate.now().plusDays(1) }
+        }
+
+        postKansellerUtenKrediteringOgForventAvvisning(fakturaserie, "kreditnota")
+    }
+
+    @Test
+    fun `kansellerFakturaserieUtenKreditering avviser planlagt faktura med bestillingsdato i dag`() {
+        val fakturaserie = lagreAktivFakturaserie {
+            faktura { datoBestilt = LocalDate.now() }
+            faktura { datoBestilt = LocalDate.now().plusMonths(3) }
+        }
+
+        postKansellerUtenKrediteringOgForventAvvisning(fakturaserie, "bestillingsdato i dag")
+    }
+
+    private fun lagreAktivFakturaserie(init: FakturaserieTestFactory.Builder.() -> Unit): Fakturaserie =
+        fakturaserieRepository.saveAndFlush(
+            Fakturaserie.forTest {
+                status = FakturaserieStatus.UNDER_BESTILLING
+                init()
+            }
+        )
+
+    private fun postKansellerUtenKrediteringOgForventAvvisning(fakturaserie: Fakturaserie, forventetÅrsak: String) {
+        val statusFør = fakturaserie.faktura.associate { it.referanseNr to it.status }
+
+        postKansellerUtenKrediteringRequest(fakturaserie.referanse, "Begrunnelse")
+            .expectStatus().isEqualTo(409)
+            .expectBody<String>()
+            .returnResult().responseBody!! shouldContain forventetÅrsak
+
+        fakturaserieRepositoryForTesting.findByReferanseEagerly(fakturaserie.referanse)!!.run {
+            status shouldBe fakturaserie.status
+            kansellertBegrunnelse shouldBe null
+            faktura.associate { it.referanseNr to it.status } shouldBe statusFør
+        }
+    }
+
+    private fun postKansellerUtenKrediteringRequest(
+        fakturaserieReferanse: String,
+        begrunnelse: String
+    ): WebTestClient.ResponseSpec =
+        webClient.post()
+            .uri("/admin/fakturaserie/$fakturaserieReferanse/kanseller-uten-kreditering")
+            .header("Nav-User-Id", NAV_IDENT)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(mapOf("begrunnelse" to begrunnelse))
+            .headers {
+                it.set(HttpHeaders.AUTHORIZATION, "Bearer " + token())
+            }
+            .exchange()
 
     private fun opprettFakturaMedBestillingsdatoFremITid(): String {
         val periodeStart = LocalDate.now().plusYears(1).withDayOfMonth(1)
