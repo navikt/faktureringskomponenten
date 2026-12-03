@@ -4,6 +4,7 @@ import tools.jackson.dataformat.csv.CsvMapper
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
 import mu.KotlinLogging
 import no.nav.faktureringskomponenten.config.SubjectHandler
 import no.nav.faktureringskomponenten.controller.FakturaserieController.KanselleringRequestDto
@@ -17,6 +18,7 @@ import no.nav.faktureringskomponenten.controller.validators.OrganisasjonsnummerV
 import no.nav.faktureringskomponenten.domain.models.AvstemmingCsvRad
 import no.nav.faktureringskomponenten.domain.models.FakturaMottakFeil
 import no.nav.faktureringskomponenten.domain.models.FakturaStatus
+import no.nav.faktureringskomponenten.domain.models.FakturaserieStatus
 import no.nav.faktureringskomponenten.domain.models.Fullmektig
 import no.nav.faktureringskomponenten.service.FakturamottakerDto
 import no.nav.faktureringskomponenten.domain.repositories.FakturaMottakFeilRepository
@@ -440,6 +442,40 @@ class AdminController(
         return ResponseEntity.ok(NyFakturaserieResponseDto(nyFakturaserieRefereanse))
     }
 
+    @Operation(
+        summary = "Kansellerer en fakturaserie uten å kreditere bestilte fakturaer",
+        description = "Tilgjengelig i alle miljøer. Planlagte fakturaer (OPPRETTET) settes til AVBRUTT og " +
+            "fakturaserien til KANSELLERT. Bestilte fakturaer krediteres ikke, og det sendes ingenting til OEBS. " +
+            "Begrunnelsen lagres på fakturaserien. Etterpå kan fakturaserien verken erstattes eller kanselleres " +
+            "fra melosys-api. Krav: begrunnelse er påkrevd (ellers 400), fakturaserien må finnes (ellers 404), " +
+            "være aktiv (OPPRETTET eller UNDER_BESTILLING), gjelde TRYGDEAVGIFT, ikke ha kreditnotaer og ikke ha " +
+            "planlagte fakturaer med bestillingsdato i dag eller tidligere (ellers 409)."
+    )
+    @PostMapping("/fakturaserie/{fakturaserieReferanse}/kanseller-uten-kreditering")
+    fun kansellerFakturaserieUtenKreditering(
+        @PathVariable fakturaserieReferanse: String,
+        @Valid @RequestBody request: KansellerUtenKrediteringRequest
+    ): ResponseEntity<Any> {
+        log.info("${innloggetBruker()} kansellerer fakturaserie $fakturaserieReferanse uten kreditering")
+
+        return when (val resultat = adminService.kansellerFakturaserieUtenKreditering(fakturaserieReferanse, request.begrunnelse)) {
+            KansellerUtenKrediteringResultat.FinnesIkke -> ResponseEntity.status(404)
+                .body("Finner ikke fakturaserie med referanse $fakturaserieReferanse")
+
+            is KansellerUtenKrediteringResultat.Avvist -> ResponseEntity.status(409)
+                .body("Fakturaserie $fakturaserieReferanse ${resultat.årsak}")
+
+            is KansellerUtenKrediteringResultat.Kansellert -> ResponseEntity.ok(
+                KansellerUtenKrediteringResponse(
+                    fakturaserieReferanse = resultat.fakturaserieReferanse,
+                    forrigeStatus = resultat.forrigeStatus,
+                    status = resultat.status,
+                    avbrutteFakturaReferanser = resultat.avbrutteFakturaReferanser
+                )
+            )
+        }
+    }
+
     @Operation(summary = "Henter fakturaserie på referanse")
     @GetMapping("/fakturaserie/{referanse}")
     fun hentFakturaserie(@PathVariable("referanse") referanse: String): FakturaserieResponseDto {
@@ -520,6 +556,18 @@ data class EndreFakturastatuserResponse(
 data class EndreFødselsnummerRequest(
     @field:ErFodselsnummer
     val nyttFnr: String
+)
+
+data class KansellerUtenKrediteringRequest(
+    @field:NotBlank
+    val begrunnelse: String
+)
+
+data class KansellerUtenKrediteringResponse(
+    val fakturaserieReferanse: String,
+    val forrigeStatus: FakturaserieStatus,
+    val status: FakturaserieStatus,
+    val avbrutteFakturaReferanser: List<String>
 )
 
 data class BestillKlareFakturaerResponse(

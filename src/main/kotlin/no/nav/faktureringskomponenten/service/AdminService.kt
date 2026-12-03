@@ -5,6 +5,8 @@ import no.nav.faktureringskomponenten.domain.models.Faktura
 import no.nav.faktureringskomponenten.domain.models.FakturaLinje
 import no.nav.faktureringskomponenten.domain.models.FakturaStatus
 import no.nav.faktureringskomponenten.domain.models.Fakturaserie
+import no.nav.faktureringskomponenten.domain.models.FakturaserieStatus
+import no.nav.faktureringskomponenten.domain.models.Innbetalingstype
 import no.nav.faktureringskomponenten.domain.repositories.FakturaRepository
 import no.nav.faktureringskomponenten.domain.repositories.FakturaserieRepository
 import no.nav.faktureringskomponenten.exceptions.RessursIkkeFunnetException
@@ -126,6 +128,51 @@ class AdminService(
         return fakturaerSomSkalEndres
     }
 
+    /**
+     * Kansellerer en aktiv fakturaserie uten å kreditere bestilte fakturaer. Planlagte fakturaer avbrytes,
+     * bestilte fakturaer røres ikke, og det sendes ingenting til OEBS. Brukes når bestilte fakturaer
+     * skal stå, for eksempel fordi innbetalinger er brukt til å dekke dem.
+     */
+    @Transactional
+    fun kansellerFakturaserieUtenKreditering(
+        fakturaserieReferanse: String,
+        begrunnelse: String
+    ): KansellerUtenKrediteringResultat {
+        val fakturaserie = fakturaserieRepository.findByReferanse(fakturaserieReferanse)
+            ?: return KansellerUtenKrediteringResultat.FinnesIkke
+
+        val avvisning = when {
+            !fakturaserie.erAktiv() ->
+                "har status ${fakturaserie.status}, må ha status OPPRETTET eller UNDER_BESTILLING"
+            fakturaserie.fakturaGjelderInnbetalingstype != Innbetalingstype.TRYGDEAVGIFT ->
+                "gjelder ${fakturaserie.fakturaGjelderInnbetalingstype}, må gjelde TRYGDEAVGIFT"
+            fakturaserie.faktura.any { it.erKreditnota } ->
+                "har kreditnotaer"
+            // Cronjobben bestiller planlagte fakturaer med bestillingsdato til og med i dag
+            fakturaserie.planlagteFakturaer().any { !it.datoBestilt.isAfter(LocalDate.now()) } ->
+                "har planlagte fakturaer med bestillingsdato i dag eller tidligere"
+            else -> null
+        }
+        if (avvisning != null) return KansellerUtenKrediteringResultat.Avvist(avvisning)
+
+        val forrigeStatus = fakturaserie.status
+        val avbrutteFakturaReferanser = fakturaserie.planlagteFakturaer().map { it.referanseNr }
+        fakturaserie.kanseller()
+        fakturaserie.kansellertBegrunnelse = begrunnelse
+        fakturaserieRepository.save(fakturaserie)
+
+        log.info(
+            "Kansellerte fakturaserie $fakturaserieReferanse uten kreditering. Forrige status: $forrigeStatus, " +
+                "avbrutte fakturaer: $avbrutteFakturaReferanser, begrunnelse: $begrunnelse"
+        )
+        return KansellerUtenKrediteringResultat.Kansellert(
+            fakturaserieReferanse,
+            forrigeStatus,
+            fakturaserie.status,
+            avbrutteFakturaReferanser
+        )
+    }
+
     @Transactional
     fun krediterFaktura(fakturaReferanse: String): Fakturaserie {
         val faktura = fakturaService.hentFaktura(fakturaReferanse) ?: throw RessursIkkeFunnetException(
@@ -195,6 +242,19 @@ sealed interface BestillFakturaResultat {
         val forrigeBestillingsDato: LocalDate,
         val bestillingsDato: LocalDate
     ) : BestillFakturaResultat
+}
+
+sealed interface KansellerUtenKrediteringResultat {
+    data class Kansellert(
+        val fakturaserieReferanse: String,
+        val forrigeStatus: FakturaserieStatus,
+        val status: FakturaserieStatus,
+        val avbrutteFakturaReferanser: List<String>
+    ) : KansellerUtenKrediteringResultat
+
+    data object FinnesIkke : KansellerUtenKrediteringResultat
+
+    data class Avvist(val årsak: String) : KansellerUtenKrediteringResultat
 }
 
 /** Fakturaen kan ikke endres eller bestilles. Felles for [EndreBestillingsdatoResultat] og [BestillFakturaResultat]. */

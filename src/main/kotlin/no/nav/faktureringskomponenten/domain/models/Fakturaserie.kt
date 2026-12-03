@@ -52,6 +52,10 @@ class Fakturaserie(
     @JoinColumn(name = "erstattet_med", referencedColumnName = "id")
     var erstattetMed: Fakturaserie? = null,
 
+    // Settes kun ved kansellering uten kreditering via admin
+    @Column(name = "kansellert_begrunnelse")
+    var kansellertBegrunnelse: String? = null,
+
     ) : ModifiableEntity() {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
