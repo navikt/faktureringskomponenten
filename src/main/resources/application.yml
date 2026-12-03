@@ -15,6 +15,11 @@ spring:
   web:
     resources:
       add-mappings: false
+server:
+  tomcat:
+    # Tomcat avviser requester med flere enn 10 språk i Accept-Language med 500. Nettleserbaserte klienter
+    # sender brukerens header uendret videre.
+    max-locale-count: 100
 kafka:
   aiven:
     brokers: ${KAFKA_BROKERS}
