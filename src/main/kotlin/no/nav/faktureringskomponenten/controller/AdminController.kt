@@ -262,7 +262,7 @@ class AdminController(
     fun krediterFaktura(@PathVariable fakturaReferanse: String): FakturaserieResponseDto {
         log.info("Krediterer faktura med referanse nr $fakturaReferanse")
 
-        return adminService.krediterFaktura(fakturaReferanse).tilFakturaserieResponseDto()
+        return adminService.krediterFaktura(fakturaReferanse).tilFakturaserieResponseDto(inkluderFodselsnummer = false)
     }
 
     /**

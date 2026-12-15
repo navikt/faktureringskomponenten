@@ -566,6 +566,28 @@ class AdminControllerIT(
     }
 
     @Test
+    fun `krediterFaktura returnerer verken seriens eller fullmektigens fødselsnummer`() {
+        val serie = lagreAktivFakturaserie {
+            fullmektig = Fullmektig(fodselsnummer = "05819123936")
+            faktura {
+                status = FakturaStatus.BESTILT
+                fakturaLinje { månedspris = 1000 }
+            }
+        }
+
+        val response = webClient.post()
+            .uri("/admin/faktura/${serie.faktura.single().referanseNr}/krediter")
+            .headers { it.setBearerAuth(requireNotNull(token())) }
+            .exchange()
+            .expectStatus().isOk
+            .expectBody<FakturaserieResponseDto>()
+            .returnResult().responseBody!!
+
+        response.fodselsnummer shouldBe ""
+        response.fullmektig shouldBe FullmektigDto(null, null)
+    }
+
+    @Test
     fun `hentErstattetMed returnerer erstatter uten fødselsnummer`() {
         val nyFakturaserie = fakturaserieRepository.saveAndFlush(
             Fakturaserie.forTest {
