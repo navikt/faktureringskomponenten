@@ -16,6 +16,7 @@ import no.nav.faktureringskomponenten.domain.models.FakturaserieStatus
 import no.nav.faktureringskomponenten.domain.models.FakturaserieTestFactory
 import no.nav.faktureringskomponenten.domain.models.FakturaStatus
 import no.nav.faktureringskomponenten.domain.models.Innbetalingstype
+import no.nav.faktureringskomponenten.domain.models.Fullmektig
 import no.nav.faktureringskomponenten.domain.models.forTest
 import no.nav.faktureringskomponenten.domain.repositories.FakturaRepository
 import no.nav.faktureringskomponenten.domain.repositories.FakturaserieRepository
@@ -567,7 +568,10 @@ class AdminControllerIT(
     @Test
     fun `hentErstattetMed returnerer erstatter uten fødselsnummer`() {
         val nyFakturaserie = fakturaserieRepository.saveAndFlush(
-            Fakturaserie.forTest { referanse = "ny-serie" }
+            Fakturaserie.forTest {
+                referanse = "ny-serie"
+                fullmektig = Fullmektig(fodselsnummer = "05819123936")
+            }
         )
         val gammelFakturaserie = Fakturaserie.forTest { referanse = "gammel-serie" }
         gammelFakturaserie.erstattMed(nyFakturaserie)
@@ -580,6 +584,7 @@ class AdminControllerIT(
 
         response.fakturaserieReferanse shouldBe nyFakturaserie.referanse
         response.fodselsnummer shouldBe ""
+        response.fullmektig shouldBe FullmektigDto(null, null)
     }
 
     @Test

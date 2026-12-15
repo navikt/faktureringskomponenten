@@ -15,7 +15,7 @@ fun Fakturaserie.tilFakturaserieResponseDto(inkluderFodselsnummer: Boolean = tru
         fakturaserieReferanse = this.referanse,
         fakturaGjelderInnbetalingstype = this.fakturaGjelderInnbetalingstype,
         fodselsnummer = if (inkluderFodselsnummer) this.fodselsnummer else "",
-        fullmektig = this.fullmektig?.tilDto,
+        fullmektig = this.fullmektig?.tilDto(inkluderFodselsnummer),
         referanseBruker = this.referanseBruker,
         referanseNAV = this.referanseNAV,
         startdato = this.startdato,
@@ -64,9 +64,9 @@ val List<FakturaseriePeriodeDto>.tilFakturaseriePeriodeList: List<FakturaseriePe
         )
     }
 
-private val Fullmektig.tilDto: FullmektigDto
-    get() = FullmektigDto(
-        fodselsnummer = this.fodselsnummer,
+private fun Fullmektig.tilDto(inkluderFodselsnummer: Boolean): FullmektigDto =
+    FullmektigDto(
+        fodselsnummer = if (inkluderFodselsnummer) this.fodselsnummer else null,
         organisasjonsnummer = this.organisasjonsnummer,
     )
 
