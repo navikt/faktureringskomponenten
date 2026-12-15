@@ -577,6 +577,7 @@ class AdminControllerIT(
 
         val response = webClient.post()
             .uri("/admin/faktura/${serie.faktura.single().referanseNr}/krediter")
+            .header("Nav-User-Id", NAV_IDENT)
             .headers { it.setBearerAuth(requireNotNull(token())) }
             .exchange()
             .expectStatus().isOk
