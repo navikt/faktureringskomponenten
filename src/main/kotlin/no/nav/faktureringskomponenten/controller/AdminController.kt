@@ -262,7 +262,7 @@ class AdminController(
     fun krediterFaktura(@PathVariable fakturaReferanse: String): FakturaserieResponseDto {
         log.info("Krediterer faktura med referanse nr $fakturaReferanse")
 
-        return adminService.krediterFaktura(fakturaReferanse).tilFakturaserieResponseDto()
+        return adminService.krediterFaktura(fakturaReferanse).tilFakturaserieResponseDto(inkluderFodselsnummer = false)
     }
 
     /**
@@ -481,6 +481,16 @@ class AdminController(
     fun hentFakturaserie(@PathVariable("referanse") referanse: String): FakturaserieResponseDto {
         return faktureringService.hentFakturaserie(referanse).tilFakturaserieResponseDto(inkluderFodselsnummer = false)
     }
+
+    @Operation(
+        summary = "Henter fakturaserien som erstattet den oppgitte serien",
+        description = "Følger ett ledd fra en serie med status ERSTATTET. Gir 404 ved ukjent referanse eller " +
+            "manglende erstatter. En KANSELLERT serie gir også 404, selv om den har en krediteringsserie. " +
+            "Oppslaget avgjør ikke om en faktura kan krediteres."
+    )
+    @GetMapping("/fakturaserie/{referanse}/erstattet-med")
+    fun hentErstattetMed(@PathVariable("referanse") referanse: String): FakturaserieResponseDto =
+        faktureringService.hentErstattetMed(referanse).tilFakturaserieResponseDto(inkluderFodselsnummer = false)
 
     @Operation(summary = "Endrer fødselsnummer på en fakturaserie")
     @PutMapping("/fakturaserie/{referanse}/fnr")

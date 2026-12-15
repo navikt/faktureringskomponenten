@@ -16,6 +16,7 @@ import no.nav.faktureringskomponenten.domain.models.FakturaserieStatus
 import no.nav.faktureringskomponenten.domain.models.FakturaserieTestFactory
 import no.nav.faktureringskomponenten.domain.models.FakturaStatus
 import no.nav.faktureringskomponenten.domain.models.Innbetalingstype
+import no.nav.faktureringskomponenten.domain.models.Fullmektig
 import no.nav.faktureringskomponenten.domain.models.forTest
 import no.nav.faktureringskomponenten.domain.repositories.FakturaRepository
 import no.nav.faktureringskomponenten.domain.repositories.FakturaserieRepository
@@ -564,6 +565,75 @@ class AdminControllerIT(
         postKansellerUtenKrediteringOgForventAvvisning(fakturaserie, "bestillingsdato i dag")
     }
 
+    @Test
+    fun `krediterFaktura returnerer verken seriens eller fullmektigens fødselsnummer`() {
+        val serie = lagreAktivFakturaserie {
+            fullmektig = Fullmektig(fodselsnummer = "05819123936")
+            faktura {
+                status = FakturaStatus.BESTILT
+                fakturaLinje { månedspris = 1000 }
+            }
+        }
+
+        val response = webClient.post()
+            .uri("/admin/faktura/${serie.faktura.single().referanseNr}/krediter")
+            .header("Nav-User-Id", NAV_IDENT)
+            .headers { it.setBearerAuth(requireNotNull(token())) }
+            .exchange()
+            .expectStatus().isOk
+            .expectBody<FakturaserieResponseDto>()
+            .returnResult().responseBody!!
+
+        response.fodselsnummer shouldBe ""
+        response.fullmektig shouldBe FullmektigDto(null, null)
+    }
+
+    @Test
+    fun `hentErstattetMed returnerer erstatter uten fødselsnummer`() {
+        val nyFakturaserie = fakturaserieRepository.saveAndFlush(
+            Fakturaserie.forTest {
+                referanse = "ny-serie"
+                fullmektig = Fullmektig(fodselsnummer = "05819123936")
+            }
+        )
+        val gammelFakturaserie = Fakturaserie.forTest { referanse = "gammel-serie" }
+        gammelFakturaserie.erstattMed(nyFakturaserie)
+        fakturaserieRepository.saveAndFlush(gammelFakturaserie)
+
+        val response = hentErstattetMedRequest(gammelFakturaserie.referanse)
+            .expectStatus().isOk
+            .expectBody<FakturaserieResponseDto>()
+            .returnResult().responseBody!!
+
+        response.fakturaserieReferanse shouldBe nyFakturaserie.referanse
+        response.fodselsnummer shouldBe ""
+        response.fullmektig shouldBe FullmektigDto(null, null)
+    }
+
+    @Test
+    fun `hentErstattetMed gir 404 når fakturaserien ikke er erstattet`() {
+        val fakturaserie = lagreAktivFakturaserie {}
+
+        hentErstattetMedRequest(fakturaserie.referanse)
+            .expectStatus().isNotFound
+    }
+
+    @Test
+    fun `hentErstattetMed gir 404 for kansellert serie med krediteringsserie`() {
+        val krediteringsserie = fakturaserieRepository.saveAndFlush(Fakturaserie.forTest { referanse = "krediteringsserie" })
+        val serie = Fakturaserie.forTest { referanse = "kansellert-serie" }
+        serie.kansellerMed(krediteringsserie)
+        fakturaserieRepository.saveAndFlush(serie)
+
+        hentErstattetMedRequest(serie.referanse).expectStatus().isNotFound
+    }
+
+    @Test
+    fun `hentErstattetMed gir 404 når fakturaserien ikke finnes`() {
+        hentErstattetMedRequest("finnes-ikke")
+            .expectStatus().isNotFound
+    }
+
     private fun lagreAktivFakturaserie(init: FakturaserieTestFactory.Builder.() -> Unit): Fakturaserie =
         fakturaserieRepository.saveAndFlush(
             Fakturaserie.forTest {
@@ -596,6 +666,14 @@ class AdminControllerIT(
             .header("Nav-User-Id", NAV_IDENT)
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(mapOf("begrunnelse" to begrunnelse))
+            .headers {
+                it.set(HttpHeaders.AUTHORIZATION, "Bearer " + token())
+            }
+            .exchange()
+
+    private fun hentErstattetMedRequest(fakturaserieReferanse: String): WebTestClient.ResponseSpec =
+        webClient.get()
+            .uri("/admin/fakturaserie/$fakturaserieReferanse/erstattet-med")
             .headers {
                 it.set(HttpHeaders.AUTHORIZATION, "Bearer " + token())
             }
