@@ -27,6 +27,13 @@ class FakturaserieService(
             message = "Fant ikke fakturaserie på: $referanse"
         )
 
+    fun hentErstattetMed(referanse: String): Fakturaserie =
+        hentFakturaserie(referanse).takeIf { it.status == FakturaserieStatus.ERSTATTET }?.erstattetMed
+            ?: throw RessursIkkeFunnetException(
+                field = "referanse",
+                message = "Fant ingen erstatter for fakturaserie $referanse"
+            )
+
     fun hentFakturaserier(referanse: String): List<Fakturaserie> {
         return fakturaserieRepository.findAllByReferanse(referanse)
     }

@@ -482,6 +482,14 @@ class AdminController(
         return faktureringService.hentFakturaserie(referanse).tilFakturaserieResponseDto(inkluderFodselsnummer = false)
     }
 
+    @Operation(
+        summary = "Henter fakturaserien som erstattet den oppgitte serien",
+        description = "Returnerer den direkte erstatteren. Gir 404 hvis serien ikke finnes eller ikke har en erstatter."
+    )
+    @GetMapping("/fakturaserie/{referanse}/erstattet-med")
+    fun hentErstattetMed(@PathVariable("referanse") referanse: String): FakturaserieResponseDto =
+        faktureringService.hentErstattetMed(referanse).tilFakturaserieResponseDto(inkluderFodselsnummer = false)
+
     @Operation(summary = "Endrer fødselsnummer på en fakturaserie")
     @PutMapping("/fakturaserie/{referanse}/fnr")
     fun endreFødselsnummer(

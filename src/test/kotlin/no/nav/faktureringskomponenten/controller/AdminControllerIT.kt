@@ -564,6 +564,48 @@ class AdminControllerIT(
         postKansellerUtenKrediteringOgForventAvvisning(fakturaserie, "bestillingsdato i dag")
     }
 
+    @Test
+    fun `hentErstattetMed returnerer erstatter uten fødselsnummer`() {
+        val nyFakturaserie = fakturaserieRepository.saveAndFlush(
+            Fakturaserie.forTest { referanse = "ny-serie" }
+        )
+        val gammelFakturaserie = Fakturaserie.forTest { referanse = "gammel-serie" }
+        gammelFakturaserie.erstattMed(nyFakturaserie)
+        fakturaserieRepository.saveAndFlush(gammelFakturaserie)
+
+        val response = hentErstattetMedRequest(gammelFakturaserie.referanse)
+            .expectStatus().isOk
+            .expectBody<FakturaserieResponseDto>()
+            .returnResult().responseBody!!
+
+        response.fakturaserieReferanse shouldBe nyFakturaserie.referanse
+        response.fodselsnummer shouldBe ""
+    }
+
+    @Test
+    fun `hentErstattetMed gir 404 når fakturaserien ikke er erstattet`() {
+        val fakturaserie = lagreAktivFakturaserie {}
+
+        hentErstattetMedRequest(fakturaserie.referanse)
+            .expectStatus().isNotFound
+    }
+
+    @Test
+    fun `hentErstattetMed gir 404 for kansellert serie med krediteringsserie`() {
+        val krediteringsserie = fakturaserieRepository.saveAndFlush(Fakturaserie.forTest { referanse = "krediteringsserie" })
+        val serie = Fakturaserie.forTest { referanse = "kansellert-serie" }
+        serie.kansellerMed(krediteringsserie)
+        fakturaserieRepository.saveAndFlush(serie)
+
+        hentErstattetMedRequest(serie.referanse).expectStatus().isNotFound
+    }
+
+    @Test
+    fun `hentErstattetMed gir 404 når fakturaserien ikke finnes`() {
+        hentErstattetMedRequest("finnes-ikke")
+            .expectStatus().isNotFound
+    }
+
     private fun lagreAktivFakturaserie(init: FakturaserieTestFactory.Builder.() -> Unit): Fakturaserie =
         fakturaserieRepository.saveAndFlush(
             Fakturaserie.forTest {
@@ -596,6 +638,14 @@ class AdminControllerIT(
             .header("Nav-User-Id", NAV_IDENT)
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(mapOf("begrunnelse" to begrunnelse))
+            .headers {
+                it.set(HttpHeaders.AUTHORIZATION, "Bearer " + token())
+            }
+            .exchange()
+
+    private fun hentErstattetMedRequest(fakturaserieReferanse: String): WebTestClient.ResponseSpec =
+        webClient.get()
+            .uri("/admin/fakturaserie/$fakturaserieReferanse/erstattet-med")
             .headers {
                 it.set(HttpHeaders.AUTHORIZATION, "Bearer " + token())
             }
