@@ -1,10 +1,20 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
+buildscript {
+    dependencies {
+        constraints {
+            classpath("org.apache.commons:commons-lang3:3.21.0") {
+                because("CVE-2025-48924: spring-boot-gradle-plugin -> commons-compress trekker inn 3.16.0")
+            }
+        }
+    }
+}
+
 plugins {
     val kotlinVersion = "2.5.0"
 
-    id("org.springframework.boot") version "4.2.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
     kotlin("jvm") version kotlinVersion
     kotlin("plugin.spring") version kotlinVersion
@@ -95,6 +105,15 @@ dependencies {
     testImplementation("org.awaitility:awaitility:${dependencyVersions.awaitabilityVersion}")
     testImplementation("org.awaitility:awaitility-kotlin:${dependencyVersions.awaitabilityVersion}")
     testImplementation("com.tngtech.archunit:archunit:${dependencyVersions.archUnitVersion}")
+
+    constraints {
+        implementation("org.xerial.snappy:snappy-java:1.1.10.12") {
+            because("CVE-2026-93451, CVE-2026-108106, CVE-2026-116590")
+        }
+        implementation("at.yawk.lz4:lz4-java:1.11.4") {
+            because("CVE-2026-106451, CVE-2026-106450, CVE-2026-106449")
+        }
+    }
 }
 
 tasks {
