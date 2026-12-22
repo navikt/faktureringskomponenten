@@ -99,7 +99,7 @@ jobs:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           SLACK_MESSAGE: ${{ env.COMMIT_MSG }}
       - name: post-deploy
-        uses: navikt/digihot-deploy/actions/post-deploy@f51ac06c26f1bccc1a1b168884e2ed5828d5d24f # v2
+        uses: navikt/digihot-deploy/actions/post-deploy@f87538075a065ebd4f68fe6f22b94f3562bfbbe7 # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: draft release
