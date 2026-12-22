@@ -59,13 +59,13 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Build
         run: ./gradlew build -x test
 
       - name: Build and push Docker image
         id: docker-push
-        uses: nais/docker-build-push@v1
+        uses: nais/docker-build-push@2cbd64fdee88210aa12d6e871b4672f036a55ee7 # v1.0.2
         with:
           team: teammelosys
           tag: |

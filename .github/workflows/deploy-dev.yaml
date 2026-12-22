@@ -44,7 +44,7 @@ jobs:
         run: ./gradlew clean build -x test
       - name: Build and publish Docker images (multi-arch)
         id: docker-push
-        uses: nais/docker-build-push@v1
+        uses: nais/docker-build-push@2cbd64fdee88210aa12d6e871b4672f036a55ee7 # v1.0.2
         with:
           team: teammelosys
           tag: |
@@ -62,7 +62,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: pre-deploy
-        uses: navikt/digihot-deploy/actions/pre-deploy@v2
+        uses: navikt/digihot-deploy/actions/pre-deploy@f51ac06c26f1bccc1a1b168884e2ed5828d5d24f # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: deploy new Unleash Apikey to ${{github.event.inputs.environment}}
@@ -90,7 +90,7 @@ jobs:
       - name: Get commit message
         run: echo "COMMIT_MSG=$(git log --format=%s -n 1)" >> $GITHUB_ENV
       - name: Slack Notification
-        uses: rtCamp/action-slack-notify@v2.4.1
+        uses: rtCamp/action-slack-notify@06cc13f74fa8d4d2296c09455d91e9453e4025f4 # v2.4.1
         env:
           SLACK_COLOR: "${{ job.status == 'success' && 'good' || 'danger' }}"
           SLACK_USERNAME: Github Actions
@@ -99,11 +99,11 @@ jobs:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           SLACK_MESSAGE: ${{ env.COMMIT_MSG }}
       - name: post-deploy
-        uses: navikt/digihot-deploy/actions/post-deploy@v2
+        uses: navikt/digihot-deploy/actions/post-deploy@f51ac06c26f1bccc1a1b168884e2ed5828d5d24f # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: draft release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -131,7 +131,7 @@ jobs:
       hit: ${{ steps.marker.outputs.hit }}
     steps:
       - name: Login to NAIS registry
-        uses: nais/login@v0
+        uses: nais/login@40b72a35a18ddf2ad74b632461139ab838cc2a2f # v0
         continue-on-error: true
         with:
           team: teammelosys
