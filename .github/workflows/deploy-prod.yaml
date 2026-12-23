@@ -40,7 +40,7 @@ jobs:
           IMAGE: ${{ env.IMAGE }}
           VARS: nais/vars-prod.json
       - name: post-production
-        uses: navikt/digihot-deploy/actions/post-production@f51ac06c26f1bccc1a1b168884e2ed5828d5d24f # v2
+        uses: navikt/digihot-deploy/actions/post-production@f87538075a065ebd4f68fe6f22b94f3562bfbbe7 # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Get commit message
