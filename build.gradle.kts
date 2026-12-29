@@ -107,7 +107,7 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit:${dependencyVersions.archUnitVersion}")
 
     constraints {
-        implementation("org.xerial.snappy:snappy-java:1.1.10.12") {
+        implementation("org.xerial.snappy:snappy-java:1.1.10.13") {
             because("CVE-2026-93451, CVE-2026-108106, CVE-2026-116590")
         }
         implementation("at.yawk.lz4:lz4-java:1.16.0") {
